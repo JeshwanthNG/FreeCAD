@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>TextImage</name>
+  <description>Easily add 3D text and images (SVG/PNG/JPG) to your FreeCAD designs: stand text up, bend it around a cylinder or arch it along a path, threshold raster images into outlines, and emboss or engrave any of it onto a face.</description>
+  <version>0.1.0</version>
+  <date>2026-06-12</date>
+  <maintainer email="ngjeshwanth@gmail.com">Jeshwanth</maintainer>
+  <license file="LICENSE">LGPL-2.1-or-later</license>
+  <icon>Resources/icons/TextImage_Workbench.svg</icon>
+  <content>
+    <workbench>
+      <classname>TextImageWorkbench</classname>
+      <subdirectory>./</subdirectory>
+      <name>TextImage</name>
+      <icon>Resources/icons/TextImage_Workbench.svg</icon>
+      <description>Add 3D text and images to your designs.</description>
+    </workbench>
+  </content>
+</package>
