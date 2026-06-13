@@ -38,9 +38,13 @@ def add_common_properties(obj):
 
     _prop(obj, "App::PropertyEnumeration", "Bend",
           "How the shape is bent")
-    if "None" not in (obj.getEnumerationsOfProperty("Bend") or []):
-        obj.Bend = ["None", "Cylinder", "Path"]
-        obj.Bend = "None"
+    # Add 'Arch' to the option list (also upgrades objects made before it existed),
+    # preserving the current value.
+    _bend_opts = obj.getEnumerationsOfProperty("Bend") or []
+    if "Arch" not in _bend_opts:
+        _keep = obj.Bend if _bend_opts else "None"
+        obj.Bend = ["None", "Cylinder", "Arch", "Path"]
+        obj.Bend = _keep if _keep in ("None", "Cylinder", "Arch", "Path") else "None"
 
     _prop(obj, "App::PropertyLength", "BendRadius",
           "Cylinder radius the text/image wraps around", 20.0)
@@ -108,6 +112,11 @@ def finalize_shape(obj, faces2d):
     if bend == "Cylinder":
         params = {"radius": float(getattr(obj, "BendRadius", 20.0)), "reverse": reverse}
         shape = bendmod.apply_bend(shape, "Cylinder", params, refinement)
+    elif bend == "Arch":
+        params = {"radius": float(getattr(obj, "BendRadius", 20.0)), "reverse": reverse}
+        shape = bendmod.apply_bend(shape, "Arch", params, refinement)
+        if style == "Standing":
+            shape = _stand(shape)
     elif bend == "Path":
         edge = _resolve_path_edge(obj)
         if edge is not None:

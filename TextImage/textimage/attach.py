@@ -68,3 +68,21 @@ def attach_to_face(doc, tool_obj, target_obj, face, point, mode, overlap=0.05):
             pass
     doc.recompute()
     return boolean
+
+
+def place_centered_on_face(obj, face, point, lift=0.0):
+    """Lay `obj` flat on `face`, centred (in-plane) on `point`.
+
+    The object's back (local z = 0) sits on the surface and its footprint is
+    centred on the picked point, so it reads as "stuck onto the face".  The user
+    can then drag it around / rotate it with the mouse.
+    """
+    n = face_normal(face, point)
+    rot = App.Rotation(Vector(0, 0, 1), n)
+    try:
+        c = obj.Shape.BoundBox.Center
+    except Exception:
+        c = Vector(0, 0, 0)
+    center_local = Vector(c.x, c.y, 0.0)        # keep thickness (local z) on the surface
+    base = point.add(n.multiply(lift)).sub(rot.multVec(center_local))
+    obj.Placement = App.Placement(base, rot)

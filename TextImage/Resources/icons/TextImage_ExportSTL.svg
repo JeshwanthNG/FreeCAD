@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- 3D cube -->
+  <path d="M32 8 L52 19 L52 37 L32 48 L12 37 L12 19 Z" fill="#9bdcb0"/>
+  <path d="M32 8 L52 19 L32 30 L12 19 Z" fill="#3aa757"/>
+  <path d="M32 30 L52 19 L52 37 L32 48 Z" fill="#2e8c49"/>
+  <path d="M32 30 L12 19 L12 37 L32 48 Z" fill="#46b866"/>
+  <!-- download / export arrow -->
+  <circle cx="48" cy="48" r="13" fill="#2d6cdf"/>
+  <path d="M48 41 L48 51 M43 47 L48 52 L53 47" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="41" y="54" width="14" height="3" rx="1.5" fill="#fff"/>
+</svg>

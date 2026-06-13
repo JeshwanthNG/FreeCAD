@@ -38,9 +38,13 @@ class TextImageWorkbench(Gui.Workbench):
             "TextImage_AddImage",
             "TextImage_Bend",
             "TextImage_Emboss",
+            "TextImage_Move",
+            "TextImage_ExportSTL",
         ]
         self.appendToolbar("TextImage", cmds)
         self.appendMenu("TextImage", cmds)
+        # Right-click in the 3D view (while in this workbench) -> add on selected face
+        self.appendContextMenu("TextImage", ["TextImage_AddText", "TextImage_AddImage"])
         import FreeCAD
         FreeCAD.Console.PrintLog("TextImage workbench loaded.\n")
 

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- 4-way move arrows (universal "move" symbol) -->
+  <rect x="29" y="14" width="6" height="36" rx="1" fill="#2d6cdf"/>
+  <rect x="14" y="29" width="36" height="6" rx="1" fill="#2d6cdf"/>
+  <polygon points="32,4 23,16 41,16" fill="#2d6cdf"/>
+  <polygon points="32,60 23,48 41,48" fill="#2d6cdf"/>
+  <polygon points="4,32 16,23 16,41" fill="#2d6cdf"/>
+  <polygon points="60,32 48,23 48,41" fill="#2d6cdf"/>
+  <circle cx="32" cy="32" r="6" fill="#f2b134"/>
+</svg>

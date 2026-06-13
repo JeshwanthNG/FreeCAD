@@ -40,6 +40,20 @@ def _bend_cylinder_point(p, radius, center_x, reverse):
     return (x, y, z)
 
 
+def _bend_arch_point(p, radius, center_x, reverse):
+    """Arc the text within its own plane - it stays flat on the face, the
+    baseline just curves like a banner.  Thickness (z) is left untouched so the
+    result lies on the surface; only x/y (the face plane) are bent.
+    """
+    r = radius + p[1]                       # letter height extends out from arc centre
+    phi = (p[0] - center_x) / radius
+    x = center_x + r * math.sin(phi)
+    y = r * math.cos(phi) - radius
+    if reverse:
+        y = -y
+    return (x, y, p[2])
+
+
 def _arc_length_sampler(edge_or_wire, samples):
     """Discretise a path edge/wire and return a function s -> (point, tangent).
 
@@ -107,7 +121,7 @@ def apply_bend(shape, mode, params, deflection):
     Cylinder params: radius, reverse
     Path params:     edge (Part.Edge / Part.Wire), reverse
     """
-    if mode not in ("Cylinder", "Path"):
+    if mode not in ("Cylinder", "Arch", "Path"):
         return shape
     if shape is None or shape.isNull():
         return shape
@@ -124,6 +138,10 @@ def apply_bend(shape, mode, params, deflection):
         radius = max(1e-3, float(params.get("radius", 20.0)))
         reverse = bool(params.get("reverse", False))
         new_points = [_bend_cylinder_point(p, radius, center_x, reverse) for p in points]
+    elif mode == "Arch":
+        radius = max(1e-3, float(params.get("radius", 20.0)))
+        reverse = bool(params.get("reverse", False))
+        new_points = [_bend_arch_point(p, radius, center_x, reverse) for p in points]
     else:  # Path
         edge = params.get("edge")
         if edge is None:
