@@ -72,3 +72,30 @@ def svg_to_faces(path, width=0.0):
         faces = [f.transformGeometry(mtx) for f in faces]
         height = bb.YLength * s
     return faces, height
+
+
+def svg_faces(path, width=0.0, mode="Auto", level=128, invert=False, max_pixels=600):
+    """Mode-aware SVG -> (faces, height).
+
+    "Outline (logo only)" : render the SVG to a crisp raster and trace the dark
+                            line-art - ignores light background plates and
+                            fill:none, so messy multi-fill logos come out clean.
+    "Vector (all fills)"  : the classic Draft importSVG path (every filled path).
+    "Auto"                : Outline when QtSvg can render the SVG, else Vector.
+    """
+    from . import raster
+
+    if mode == "Vector (all fills)":
+        return svg_to_faces(path, width)
+
+    if mode == "Outline (logo only)":
+        return raster.svg_outline_to_faces(path, level, invert, max_pixels, width)
+
+    # "Auto" (and anything unknown): prefer the crisp outline; fall back to the
+    # vector importer if QtSvg is missing or the SVG won't rasterise.
+    try:
+        return raster.svg_outline_to_faces(path, level, invert, max_pixels, width)
+    except Exception as exc:
+        App.Console.PrintWarning(
+            "TextImage: SVG outline render failed (%s); using vector import.\n" % exc)
+        return svg_to_faces(path, width)

@@ -14,13 +14,13 @@ Vector = App.Vector
 
 
 # --------------------------------------------------------------------------- #
-def _read_field(path, level, invert, max_pixels):
-    """Return (field, W, H): field[r][c] is True where the pixel is solid."""
-    from PySide import QtCore, QtGui
+def _field_from_qimage(img, level, invert, max_pixels):
+    """Build (field, W, H) from an already-loaded QImage.
 
-    img = QtGui.QImage(path)
-    if img.isNull():
-        raise ValueError("could not read image: %s" % path)
+    field[r][c] is True where the pixel is solid (dark and opaque) after the
+    `level`/`invert` threshold.  Shared by the PNG path and the SVG-raster path.
+    """
+    from PySide import QtCore, QtGui
 
     w, h = img.width(), img.height()
     longest = max(w, h)
@@ -45,6 +45,16 @@ def _read_field(path, level, invert, max_pixels):
             row.append(solid)
         field.append(row)
     return field, w, h
+
+
+def _read_field(path, level, invert, max_pixels):
+    """Return (field, W, H): field[r][c] is True where the pixel is solid."""
+    from PySide import QtGui
+
+    img = QtGui.QImage(path)
+    if img.isNull():
+        raise ValueError("could not read image: %s" % path)
+    return _field_from_qimage(img, level, invert, max_pixels)
 
 
 def _boundary_edges(field, W, H):
@@ -133,9 +143,14 @@ def image_to_faces(path, level=128, invert=False, max_pixels=256, width=50.0):
     height : resulting height in mm (keeps the image aspect ratio).
     """
     field, W, H = _read_field(path, int(level), bool(invert), int(max_pixels))
+    return _faces_from_field(field, W, H, width)
+
+
+def _faces_from_field(field, W, H, width):
+    """Trace a boolean pixel field into Part faces (shared by raster + SVG)."""
     edges = _boundary_edges(field, W, H)
     if not edges:
-        raise ValueError("raster level produced an empty outline - adjust the level/invert")
+        raise ValueError("threshold produced an empty outline - adjust the level / invert")
 
     scale = float(width) / float(W)
     wires = []
@@ -150,10 +165,69 @@ def image_to_faces(path, level=128, invert=False, max_pixels=256, width=50.0):
         except Exception:
             pass
     if not wires:
-        raise ValueError("could not build outline wires from image")
+        raise ValueError("could not build outline wires")
 
     try:
         faces = Part.makeFace(wires, "Part::FaceMakerBullseye").Faces
     except Part.OCCError:
         faces = [Part.Face(w) for w in wires if w.isClosed()]
     return list(faces), H * scale
+
+
+# --------------------------------------------------------------------------- #
+# SVG -> high-resolution raster -> outline (logo line-art only, no block)
+# --------------------------------------------------------------------------- #
+def render_svg_to_qimage(path, longest_side):
+    """Render an SVG to a transparent ARGB32 QImage whose longest side is
+    `longest_side` px, preserving the viewBox aspect ratio.
+
+    Returns None if QtSvg is unavailable or the SVG cannot be rendered, so the
+    caller can fall back to the vector importer.
+    """
+    try:
+        from PySide.QtSvg import QSvgRenderer
+        from PySide import QtCore, QtGui
+    except Exception:
+        try:
+            from PySide6.QtSvg import QSvgRenderer
+            from PySide6 import QtCore, QtGui
+        except Exception:
+            return None
+    try:
+        renderer = QSvgRenderer(path)
+        if not renderer.isValid():
+            return None
+        vb = renderer.viewBoxF()
+        src_w = vb.width() if vb.width() > 0 else float(renderer.defaultSize().width())
+        src_h = vb.height() if vb.height() > 0 else float(renderer.defaultSize().height())
+        if src_w <= 0 or src_h <= 0:
+            src_w = src_h = float(longest_side)
+        scale = float(longest_side) / max(src_w, src_h)
+        out_w = max(1, int(round(src_w * scale)))
+        out_h = max(1, int(round(src_h * scale)))
+        image = QtGui.QImage(QtCore.QSize(out_w, out_h), QtGui.QImage.Format_ARGB32)
+        image.fill(QtCore.Qt.transparent)
+        painter = QtGui.QPainter(image)
+        try:
+            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+            painter.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, True)
+            renderer.render(painter, QtCore.QRectF(0, 0, out_w, out_h))
+        finally:
+            painter.end()
+        return image
+    except Exception:
+        return None
+
+
+def svg_outline_to_faces(path, level=128, invert=False, max_pixels=600, width=50.0):
+    """Rasterise an SVG with QtSvg, then trace the dark line-art into faces.
+
+    Light background plates render light (dropped by the dark<=level threshold)
+    and fill:none areas render nothing, so only the logo line-art survives.
+    Raises ValueError if the SVG could not be rendered (caller may fall back).
+    """
+    img = render_svg_to_qimage(path, int(max_pixels))
+    if img is None or img.isNull():
+        raise ValueError("QtSvg unavailable or SVG could not be rendered")
+    field, W, H = _field_from_qimage(img, int(level), bool(invert), int(max_pixels))
+    return _faces_from_field(field, W, H, width)

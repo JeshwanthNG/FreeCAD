@@ -54,6 +54,13 @@ def add_common_properties(obj):
           "Flip the bend direction", False)
     _prop(obj, "App::PropertyFloat", "Refinement",
           "Tessellation fineness for bending (smaller = smoother, heavier)", 0.1)
+    _prop(obj, "App::PropertyLinkSub", "AttachTo",
+          "Part face this object sits on - remembered by 'Add on face' so "
+          "Emboss/Engrave doesn't ask you to pick the face again")
+    try:
+        obj.setEditorMode("AttachTo", 1)   # show, but read-only
+    except Exception:
+        pass
 
 
 def _stand(shape):

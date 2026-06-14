@@ -38,7 +38,7 @@ a **print-ready, watertight STL** in one click.
 | **Bend — Arch** | Curve text/image like a banner **flat on the face** (no edge needed). |
 | **Bend — Cylinder** | Wrap upright around a cylinder of a chosen radius (mugs, rings, tubes). |
 | **Bend — Path** | Follow a selected edge/sketch (line, arc, spline). |
-| **Image — SVG** | Clean vector outlines, extruded. Best for logos. |
+| **Image — SVG** | `Outline` mode renders the SVG and traces only the dark line-art (clean logos, ignores background plates); `Vector` mode keeps every fill. |
 | **Image — raster (PNG/JPG/BMP)** | Brightness thresholded at **RasterLevel**, outline traced (holes and all) and extruded. |
 | **Edit** | Double-click any object → edit dialog (text, size, raster level…). |
 | **Move / rotate** | Drag it with the mouse via FreeCAD's transform handles. |
@@ -134,9 +134,10 @@ export_printable_stl(App.ActiveDocument.Objects, r"/path/out.stl")
 | `Tracking` | Text | Extra inter-character spacing |
 | `MakeFace` | Text | Fill letters (needed for a 3D solid) |
 | `ImageFile` | Image | SVG / PNG / JPG / BMP |
-| `RasterLevel` | Image | Brightness threshold 0–255 (raster only) |
-| `Invert` | Image | Swap solid/background (raster only) |
-| `Resolution` | Image | Raster detail in pixels |
+| `SvgMode` | Image | `Auto` / `Outline (logo only)` / `Vector (all fills)` |
+| `RasterLevel` | Image | Brightness threshold 0–255 (raster & SVG-outline) |
+| `Invert` | Image | Swap solid/background |
+| `Resolution` | Image | Raster / SVG-outline detail in pixels |
 | `Width` | Image | Overall width in mm |
 | `Thickness` | both | 3D extrusion depth |
 | `Style` | both | `Flat` or `Standing` |
@@ -157,7 +158,7 @@ Single-responsibility modules under `textimage/`:
 | `geometry.py` | Font → 2D faces (`Part.makeWireString` + robust face-maker), extrusion, tessellate ↔ solid round-trip. |
 | `bend.py` | Bend engine — **Arch** (in-plane), **Cylinder** (wrap), **Path** (follow edge), by deforming a fine tessellation and rebuilding a solid (works for any glyph topology). |
 | `raster.py` | PNG/JPG → outline: Qt `QImage` → threshold → boundary trace → faces (holes via bullseye face maker). |
-| `svgimport.py` | SVG → faces via Draft `importSVG` in a temp document. |
+| `svgimport.py` | SVG → faces. `Outline` mode renders the SVG via QtSvg and reuses the raster tracer (dark line-art only); `Vector` mode imports every fill via Draft `importSVG`. |
 | `common.py` | Shared properties + `finalize_shape()` (extrude → bend/stand). |
 | `attach.py` | On-face placement + parametric emboss/engrave (`Part::Fuse`/`Part::Cut`). |
 | `export_stl.py` | Merge to one watertight body: B-rep `fuse` first, **mesh-union fallback** (`Mesh.unite` + `removeNonManifolds`) → clean STL. |

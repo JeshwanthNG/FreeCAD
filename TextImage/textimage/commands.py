@@ -60,7 +60,7 @@ def _select(obj, fit=False):
 # Selection helpers
 # --------------------------------------------------------------------------- #
 def _selected_face():
-    """First selected face on a non-TextImage object -> (obj, face, point)."""
+    """First selected face on a non-TextImage object -> (obj, face, point, subname)."""
     for selobj in Gui.Selection.getSelectionEx():
         obj = selobj.Object
         if _is_ours(obj):
@@ -73,8 +73,29 @@ def _selected_face():
                     continue
                 pts = selobj.PickedPoints
                 point = pts[i] if i < len(pts) else face.CenterOfMass
-                return obj, face, point
-    return None, None, None
+                return obj, face, point, sub
+    return None, None, None, None
+
+
+def _resolve_attach(obj):
+    """The part + face this object remembers sitting on -> (target, face, point)."""
+    link = getattr(obj, "AttachTo", None)
+    if not link:
+        return None, None, None
+    base, subs = link
+    if base is None:
+        return None, None, None
+    try:
+        sub = subs[0] if subs else ""
+        if sub:
+            face = base.Shape.getElement(sub)
+        elif base.Shape.Faces:
+            face = base.Shape.Faces[0]
+        else:
+            return None, None, None
+        return base, face, obj.Placement.Base
+    except Exception:
+        return None, None, None
 
 
 def _selected_edge(exclude=None):
@@ -249,7 +270,7 @@ class _BendDialog(QtWidgets.QDialog):
 # Shared actions (used by commands, context menus and double-click)
 # --------------------------------------------------------------------------- #
 def add_text():
-    _target, face, point = _selected_face()       # capture before the dialog
+    target, face, point, subname = _selected_face()   # capture before the dialog
     dlg = _TextDialog()
     if not dlg.exec_():
         return
@@ -262,13 +283,17 @@ def add_text():
     doc.recompute()
     if face is not None:
         attach.place_centered_on_face(obj, face, point)
+        try:
+            obj.AttachTo = (target, [subname])       # remember the face for Emboss/Engrave
+        except Exception:
+            pass
     doc.commitTransaction()
     doc.recompute()
     _select(obj, fit=face is None)
 
 
 def add_image():
-    _target, face, point = _selected_face()
+    target, face, point, subname = _selected_face()
     fn, _f = QtWidgets.QFileDialog.getOpenFileName(
         _main(), "Select image", "",
         "Images (*.svg *.png *.jpg *.jpeg *.bmp *.gif)")
@@ -280,6 +305,10 @@ def add_image():
     doc.recompute()
     if face is not None:
         attach.place_centered_on_face(obj, face, point)
+        try:
+            obj.AttachTo = (target, [subname])
+        except Exception:
+            pass
     doc.commitTransaction()
     doc.recompute()
     if obj.Shape.isNull():
@@ -360,15 +389,24 @@ def bend_object(obj):
 
 
 def attach_object(obj, mode):
-    _target, face, point = _selected_face()
-    if face is None:
-        _info("Select the target face first (Ctrl-click a face of the part), "
-              "then choose %s." % mode)
+    # Prefer an explicitly Ctrl-clicked face; otherwise use the face the object
+    # remembers sitting on (set by 'Add on face') so we don't ask again.
+    sel_t, sel_f, sel_p, _sub = _selected_face()
+    att_t, att_f, att_p = _resolve_attach(obj)
+    if sel_f is not None:
+        target, face, point = sel_t, sel_f, sel_p
+        reposition = (att_f is None) or (sel_t is not att_t)   # new/different target
+    elif att_f is not None:
+        target, face, point = att_t, att_f, att_p
+        reposition = False                                     # already placed there
+    else:
+        _info("This text/image isn't on a part yet. Ctrl-click the target face "
+              "on the part, then choose %s." % mode)
         return
-    doc = _target.Document
+    doc = target.Document
     doc.openTransaction(mode)
     try:
-        attach.attach_to_face(doc, obj, _target, face, point, mode)
+        attach.attach_boolean(doc, obj, target, face, point, mode, reposition)
         doc.commitTransaction()
     except Exception as exc:
         doc.abortTransaction()

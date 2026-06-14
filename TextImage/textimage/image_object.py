@@ -46,8 +46,18 @@ class ImageShape:
                             "Swap which side of the raster level is solid").Invert = False
         if "Resolution" not in props:
             obj.addProperty("App::PropertyIntegerConstraint", "Resolution", IMG_GROUP,
-                            "Max pixels along the longest side (raster detail)")
-            obj.Resolution = (256, 16, 2048, 16)
+                            "Max pixels along the longest side (raster / SVG-outline detail)")
+            obj.Resolution = (600, 16, 4096, 16)
+        if "SvgMode" not in props:
+            obj.addProperty("App::PropertyEnumeration", "SvgMode", IMG_GROUP,
+                            "How SVGs import: Outline traces crisp dark line-art "
+                            "(logos, no background block); Vector keeps every "
+                            "coloured fill; Auto picks Outline when possible")
+        _svg_opts = ["Auto", "Outline (logo only)", "Vector (all fills)"]
+        if "Auto" not in (obj.getEnumerationsOfProperty("SvgMode") or []):
+            _keep = obj.SvgMode if (obj.getEnumerationsOfProperty("SvgMode") or []) else "Auto"
+            obj.SvgMode = _svg_opts
+            obj.SvgMode = _keep if _keep in _svg_opts else "Auto"
         common.add_common_properties(obj)
 
     # ------------------------------------------------------------------ #
@@ -65,7 +75,11 @@ class ImageShape:
         width = float(obj.Width)
         try:
             if ext == ".svg":
-                faces, _h = svgimport.svg_to_faces(path, width)
+                faces, _h = svgimport.svg_faces(
+                    path, width,
+                    mode=getattr(obj, "SvgMode", "Auto"),
+                    level=int(obj.RasterLevel), invert=bool(obj.Invert),
+                    max_pixels=int(obj.Resolution))
             elif ext in RASTER_EXT:
                 faces, _h = raster.image_to_faces(
                     path, int(obj.RasterLevel), bool(obj.Invert),

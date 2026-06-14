@@ -86,3 +86,38 @@ def place_centered_on_face(obj, face, point, lift=0.0):
     center_local = Vector(c.x, c.y, 0.0)        # keep thickness (local z) on the surface
     base = point.add(n.multiply(lift)).sub(rot.multVec(center_local))
     obj.Placement = App.Placement(base, rot)
+
+
+def attach_boolean(doc, tool, target, face, point, mode, reposition=False):
+    """Create the parametric emboss/engrave boolean.
+
+    reposition=False (default): keep the tool where the user placed/moved it and
+    only shift it along the face normal so the boolean is clean - Emboss sinks a
+    hair into the part, Engrave sinks ~Thickness in so it cuts a recess.
+    reposition=True: first seat the tool onto the face (for objects not yet
+    placed there).
+    """
+    n = face_normal(face, point)
+    if reposition:
+        place_on_face(tool, face, point, mode)
+    else:
+        pl = tool.Placement
+        if mode == "Engrave":
+            depth = float(getattr(tool, "Thickness", 2.0)) or 2.0
+            pl.Base = pl.Base.sub(n.multiply(max(0.05, depth - 0.05)))
+        else:
+            pl.Base = pl.Base.sub(n.multiply(0.1))
+        tool.Placement = pl
+    doc.recompute()
+
+    bool_type = "Part::Cut" if mode == "Engrave" else "Part::Fuse"
+    boolean = doc.addObject(bool_type, "Engrave" if mode == "Engrave" else "Emboss")
+    boolean.Base = target
+    boolean.Tool = tool
+    if App.GuiUp:
+        try:
+            boolean.ViewObject.ShapeColor = target.ViewObject.ShapeColor
+        except Exception:
+            pass
+    doc.recompute()
+    return boolean
