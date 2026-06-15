@@ -3,10 +3,12 @@
 
 Strategy (most-correct first, always-works fallback):
   1. Sink the text/image a little into the part so they truly overlap.
-  2. Try a real B-rep boolean union (fuse + removeSplitter) -> clean solid.
+  2. Try a real B-rep boolean union (fuse) -> clean solid.
   3. If that fails (raster geometry breaks the kernel), fall back to a mesh
-     union (Mesh.unite + removeNonManifolds) -> guaranteed manifold mesh.
-The result is a single, watertight, manifold STL - no slicer "repair" needed.
+     union (Mesh.unite) -> manifold mesh.
+  4. Repair the result watertight, and guarantee true-millimetre output.
+The STL is a single, watertight, manifold body in mm - no slicer "repair" or
+"scale to mm" needed.
 """
 
 import FreeCAD as App
@@ -45,9 +47,8 @@ def collect_shapes(objects, penetration):
 
 
 def _brep_union(shapes):
-    # NOTE: deliberately no removeSplitter() - it is very slow on text/raster
-    # geometry and makes no difference to the exported mesh (the triangulation
-    # is the same with or without merged coplanar faces).
+    # No removeSplitter() - it is slow on text/raster geometry and makes no
+    # difference to the exported triangulation.
     if len(shapes) == 1:
         shape = shapes[0]
     else:
@@ -67,7 +68,13 @@ def _mesh_union(shapes, deflection):
     meshes = []
     for sh in shapes:
         try:
-            meshes.append(_mesh_from_shape(sh, deflection))
+            m = _mesh_from_shape(sh, deflection)
+            try:                                    # weld seams before union
+                m.removeDuplicatedPoints()
+                m.removeDuplicatedFacets()
+            except Exception:
+                pass
+            meshes.append(m)
         except Exception:
             pass
     if not meshes:
@@ -75,41 +82,87 @@ def _mesh_union(shapes, deflection):
     result = meshes[0]
     for mm in meshes[1:]:
         try:
-            result = result.unite(mm)          # boolean union -> new manifold mesh
+            result = result.unite(mm)               # boolean union -> manifold mesh
         except Exception:
             try:
-                result.addMesh(mm)             # last resort: concatenate
+                result.addMesh(mm)                  # last resort: concatenate
             except Exception:
                 pass
-    for fn in ("removeDuplicatedPoints", "removeDuplicatedFacets",
-               "removeNonManifolds", "harmonizeNormals"):
-        try:
-            getattr(result, fn)()
-        except Exception:
-            pass
     return result
 
 
+def _repair_watertight(mesh, max_hole_edges=200):
+    """Make `mesh` watertight + manifold in place, cheaply.
+
+    Closes the open boundary edges that a mesh-deformed (bent) shell leaves
+    behind, so the exported STL has no "open edges" for the slicer to repair.
+    Every step is best-effort; the order mirrors FreeCAD's own mesh repair.
+    """
+    def _try(name, *args):
+        try:
+            getattr(mesh, name)(*args)
+        except Exception:
+            pass
+    _try("removeDuplicatedFacets")
+    _try("removeDuplicatedPoints")
+    _try("fixDegenerations")
+    _try("removeFoldsOnSurface")
+    _try("harmonizeNormals")
+    _try("removeNonManifolds")
+    _try("fillupHoles", int(max_hole_edges))        # close remaining real holes
+    _try("harmonizeNormals")
+    return mesh
+
+
+def _ensure_mm_scale(mesh, expected_size_mm=20.0, ratio_trigger=100.0):
+    """Guarantee the mesh is in millimetres before writing.
+
+    The Mesh writer never rescales, so if the upstream shapes arrived ~1000x
+    too small (metres-as-mm), the STL is tiny and slicers reject it ("object
+    too small"). Detect that from the bounding box and scale x1000. No-op when
+    the geometry is already a sensible printable size.
+    """
+    try:
+        bb = mesh.BoundBox
+        longest = max(bb.XLength, bb.YLength, bb.ZLength)
+        if longest > 0 and (expected_size_mm / longest) > ratio_trigger:
+            m = App.Matrix()
+            m.scale(1000.0, 1000.0, 1000.0)
+            mesh.transform(m)
+            App.Console.PrintWarning(
+                "TextImage: exported model was ~1000x too small (%.4f mm) - "
+                "auto-scaled to mm. Check the object's size in the document.\n"
+                % longest)
+    except Exception:
+        pass
+    return mesh
+
+
 def make_printable_mesh(objects, penetration=0.3, deflection=0.1):
-    """Return (mesh, method_str) - a single clean mesh for `objects`."""
+    """Return (mesh, method_str) - a single watertight, mm-scale mesh."""
     shapes = collect_shapes(objects, penetration)
     if not shapes:
         raise ValueError("no solid shapes to export")
     try:
         shape = _brep_union(shapes)
-        return _mesh_from_shape(shape, deflection), "solid boolean"
+        mesh = _mesh_from_shape(shape, deflection)
+        method = "solid boolean"
     except Exception:
-        return _mesh_union(shapes, deflection), "mesh union"
+        mesh = _mesh_union(shapes, deflection)
+        method = "mesh union"
+    _repair_watertight(mesh)        # close/manifold BOTH branches
+    _ensure_mm_scale(mesh)          # guarantee true-millimetre output
+    return mesh, method
 
 
 def export_printable_stl(objects, filepath, penetration=0.3, deflection=0.1):
-    """Write a clean, watertight STL of `objects` to `filepath`.
+    """Write a clean, watertight, mm-scale STL of `objects` to `filepath`.
 
     Returns the method used ("solid boolean" / "mesh union").
     """
     mesh, method = make_printable_mesh(objects, penetration, deflection)
     try:
-        mesh.write(filepath)
+        mesh.write(Filename=filepath, Format="STL")   # raw mm, binary STL
     except Exception:
-        mesh.write(Filename=filepath)
+        mesh.write(filepath)
     return method

@@ -137,11 +137,13 @@ def tessellate(shape, deflection):
     return points, facets
 
 
-def solid_from_mesh(points, facets, tol=1.0e-4):
+def solid_from_mesh(points, facets, tol=1.0e-3):
     """Rebuild a Part solid from deformed (points, facets) mesh data.
 
     Falls back to a shell if a watertight solid cannot be made, so the result
-    is always displayable.
+    is always displayable.  `tol` (1 micron) is loose enough to weld the
+    tessellation seams the bend introduces, so the result is more often a
+    closed solid rather than an open shell.
     """
     shell = Part.Shape()
     shell.makeShapeFromMesh((points, facets), tol)
