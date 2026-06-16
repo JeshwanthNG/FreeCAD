@@ -111,12 +111,17 @@ def _bend_path_point(p, sampler, x_min, reverse, up):
 # --------------------------------------------------------------------------- #
 # Public entry point
 # --------------------------------------------------------------------------- #
-def apply_bend(shape, mode, params, deflection):
+def apply_bend(shape, mode, params, deflection, mesh_out=None):
     """Return a bent copy of `shape`.
 
     mode    : "Cylinder" or "Path"  (anything else returns shape unchanged)
     params  : dict, see below
     deflection: tessellation fineness (smaller = smoother, heavier)
+    mesh_out: optional list; if given, the CLOSED deformed `Mesh.Mesh` is
+              appended to it.  The bend deforms a closed tessellation by moving
+              vertices only, so this mesh is watertight by construction - the
+              exporter consumes it directly and skips the lossy B-rep round-trip
+              (no `makeShapeFromMesh`, no fuse, no open edges).
 
     Cylinder params: radius, reverse
     Path params:     edge (Part.Edge / Part.Wire), reverse
@@ -151,5 +156,13 @@ def apply_bend(shape, mode, params, deflection):
         n = max(64, int(bb.XLength / max(1e-3, deflection)))
         sampler, _total = _arc_length_sampler(edge, n)
         new_points = [_bend_path_point(p, sampler, x_min, reverse, up) for p in points]
+
+    # Capture the genuinely-closed deformed mesh for the exporter (lossless,
+    # watertight by construction) before the lossy B-rep round-trip below.
+    if mesh_out is not None:
+        try:
+            mesh_out.append(geometry.mesh_from_mesh(new_points, facets))
+        except Exception:
+            pass
 
     return geometry.solid_from_mesh(new_points, facets)

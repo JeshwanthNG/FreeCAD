@@ -144,6 +144,12 @@ def solid_from_mesh(points, facets, tol=1.0e-3):
     is always displayable.  `tol` (1 micron) is loose enough to weld the
     tessellation seams the bend introduces, so the result is more often a
     closed solid rather than an open shell.
+
+    NOTE: this B-rep round-trip is LOSSY - `makeShapeFromMesh` re-sews edges by
+    geometric tolerance and leaves free boundary edges on a bent (non-coplanar)
+    mesh, so the resulting .Shape is no longer watertight.  It is kept only so
+    the live object keeps a `Part.Shape`; the EXPORT path must not use it.  Use
+    `mesh_from_mesh` to carry the genuinely-closed deformed mesh to the STL.
     """
     shell = Part.Shape()
     shell.makeShapeFromMesh((points, facets), tol)
@@ -154,3 +160,29 @@ def solid_from_mesh(points, facets, tol=1.0e-3):
         return solid
     except Exception:
         return shell
+
+
+def mesh_from_mesh(points, facets):
+    """Build a CLOSED `Mesh.Mesh` straight from indexed (points, facets) data.
+
+    The bend engine deforms a closed, manifold tessellation by moving vertices
+    only; facet connectivity is untouched, so this mesh is watertight by
+    construction (no B-rep round-trip, no re-sewing, no open edges).  This is
+    the fast, lossless sibling of `solid_from_mesh` and is what the exporter
+    should consume for bent objects.
+
+    `points` : list of (x, y, z) tuples
+    `facets` : list of (i, j, k) integer index triples
+    Feeds the fast indexed `addFacets` overload (no per-facet normal calc, no
+    re-welding).  `False` skips the manifold check for speed - the input is
+    already a closed manifold by construction.
+
+    The indexed overload requires the points list to hold `Base.Vector`
+    objects (plain (x, y, z) tuples are silently skipped by the C++ binding),
+    so the deformed tuples are coerced to Vector here.
+    """
+    import Mesh
+    verts = [Vector(p[0], p[1], p[2]) for p in points]
+    mesh = Mesh.Mesh()
+    mesh.addFacets((verts, facets), False)
+    return mesh

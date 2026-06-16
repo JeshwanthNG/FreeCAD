@@ -116,23 +116,47 @@ def finalize_shape(obj, faces2d):
     style = getattr(obj, "Style", "Flat")
     reverse = bool(getattr(obj, "BendReverse", False))
 
+    # The bend engine deforms a closed tessellation by moving vertices only, so
+    # it can hand back a watertight `Mesh.Mesh` for free.  Cache it on the
+    # object so the STL exporter uses it directly (skips the slow fuse and the
+    # lossy makeShapeFromMesh round-trip that leaves open edges).  `_stand`'s
+    # +90 deg X rotation is baked into the cached mesh so it tracks the .Shape.
+    _bent = []        # apply_bend appends the closed Mesh.Mesh here, if any
+
     if bend == "Cylinder":
         params = {"radius": float(getattr(obj, "BendRadius", 20.0)), "reverse": reverse}
-        shape = bendmod.apply_bend(shape, "Cylinder", params, refinement)
+        shape = bendmod.apply_bend(shape, "Cylinder", params, refinement, mesh_out=_bent)
     elif bend == "Arch":
         params = {"radius": float(getattr(obj, "BendRadius", 20.0)), "reverse": reverse}
-        shape = bendmod.apply_bend(shape, "Arch", params, refinement)
+        shape = bendmod.apply_bend(shape, "Arch", params, refinement, mesh_out=_bent)
         if style == "Standing":
             shape = _stand(shape)
+            _stand_mesh(_bent)
     elif bend == "Path":
         edge = _resolve_path_edge(obj)
         if edge is not None:
             params = {"edge": edge, "reverse": reverse, "up": True}
-            shape = bendmod.apply_bend(shape, "Path", params, refinement)
+            shape = bendmod.apply_bend(shape, "Path", params, refinement, mesh_out=_bent)
         if style == "Standing":
             shape = _stand(shape)
+            _stand_mesh(_bent)
     else:  # None
         if style == "Standing":
             shape = _stand(shape)
 
+    # Stash (or clear) the cached watertight bent mesh for the exporter.
+    obj.Proxy.__dict__["bent_mesh"] = _bent[0] if _bent else None
+
     return shape
+
+
+def _stand_mesh(mesh_list):
+    """Apply the same +90 deg X rotation as `_stand` to a cached mesh in place."""
+    if not mesh_list:
+        return
+    try:
+        mtx = App.Matrix()
+        mtx.rotateX(math.pi / 2.0)
+        mesh_list[0].transform(mtx)
+    except Exception:
+        pass
